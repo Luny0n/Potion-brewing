@@ -107,7 +107,13 @@ class Game:
         if self.phase == "out":
             return (SIZE - x) * p * p
         return 0
-
+# ---------- звуки ----------
+def load_sounds():
+    return {
+        "click": pygame.mixer.Sound(os.path.join(DIR, "sounds", "click.wav")),
+        "potion": pygame.mixer.Sound(os.path.join(DIR, "sounds", "potion.wav")),
+        "client": pygame.mixer.Sound(os.path.join(DIR, "sounds", "client.wav"))
+    }
 
 # ---------- меню и правила ----------
 def make_buttons():
@@ -191,6 +197,8 @@ def build_rules(back_rect):
 
 def main():
     pygame.init()
+    pygame.mixer.init()
+    sounds = load_sounds()
     window = pygame.display.set_mode((WINDOW, WINDOW))
     pygame.display.set_caption(TITLE)
     canvas = pygame.Surface((SIZE, SIZE))
@@ -227,8 +235,11 @@ def main():
                     pygame.display.set_caption(TITLE)
                 elif e.key == pygame.K_r and scene == "game":
                     game.reset()
+                    sounds["reset"].play()
             elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
                 if scene == "menu":
+                    if any(r.collidepoint(e.pos) for r in buttons.values()):
+                        sounds["click"].play()
                     if buttons["ИГРАТЬ"].collidepoint(e.pos):
                         game, shown, scene = Game(), -1, "game"
                     elif buttons["ПРАВИЛА"].collidepoint(e.pos):
@@ -237,14 +248,21 @@ def main():
                         running = False
                 elif scene == "rules":
                     if back_rect.collidepoint(e.pos):
+                        sounds["click"].play()
                         scene = "menu"
                 else:
                     click = (e.pos[0] / ZOOM, e.pos[1] / ZOOM)
                     for k, r in rects.items():
                         if r.collidepoint(click):
-                            game.pick(k)
+                            if k not in game.picks and len(game.picks) < MAX_COLORS:
+                             game.pick(k)
+                        sounds["click"].play()
                     if cauldron_rect.collidepoint(click):
-                        game.serve()
+                        if game.phase == "wait":
+                            if game.serve():
+                                sounds["potion"].play()
+                            else:
+                                sounds["client"].play()
         dt = min(clock.tick(60) / 1000, 0.1)
 
         if scene in ("menu", "rules"):
@@ -260,11 +278,12 @@ def main():
             continue
 
         # --- игра ---
+        old_client = game.client
         game.update(dt)
-        if shown != game.served:
-            shown = game.served
-            pygame.display.set_caption(f"Зелья | выдано: {shown} | R: сбросить котёл | Esc: меню")
 
+        if game.client != old_client:
+            sounds["client"].play()
+    
         # --- рисуем по слоям ---
         canvas.blit(img["sky"], POS["sky"])
         who = "char_" + game.client
